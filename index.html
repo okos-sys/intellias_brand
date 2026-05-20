@@ -1,0 +1,829 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Intellias Brand Tool</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/gh/gitbrent/PptxGenJS@v3.12.0/dist/pptxgen.bundle.js"></script>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Helvetica, Arial, sans-serif; }
+    .accent { color: #00E5A0; }
+    .accent-bg { background-color: #00E5A0; }
+    .accent-border { border-color: #00E5A0; }
+    .fade-in { animation: fadeIn 0.2s ease-in; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+    textarea, input, select { font-family: inherit; }
+    .spinner { border: 2px solid #e5e5e5; border-top-color: #000; border-radius: 50%; width: 16px; height: 16px; animation: spin 0.6s linear infinite; display: inline-block; vertical-align: middle; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body class="bg-white text-black min-h-screen">
+
+  <!-- Header -->
+  <header class="border-b border-gray-200">
+    <div class="max-w-3xl mx-auto px-6 py-4 flex items-center justify-between">
+      <div class="flex items-baseline gap-3">
+        <span class="font-bold text-lg">Intellias</span>
+        <span class="text-sm text-gray-500">Brand Tool</span>
+      </div>
+      <button id="logout-btn" class="text-sm text-gray-500 hover:text-black hidden">Sign out</button>
+    </div>
+  </header>
+
+  <main id="app" class="max-w-3xl mx-auto px-6 py-12"></main>
+
+  <script>
+  // ============================================================
+  // Configuration
+  // ============================================================
+  const API_BASE = ""; // Same origin — Pages Functions live alongside
+  const STORAGE_KEY = "intellias-brand-tool-auth";
+
+  // ============================================================
+  // App state
+  // ============================================================
+  const state = {
+    stage: "auth",          // auth | select | input | preview
+    outputType: null,       // text | presentation | banner
+    password: sessionStorage.getItem(STORAGE_KEY) || "",
+    loading: false,
+    error: null,
+    output: null,           // string for text, object for deck/banner
+    history: [],            // conversation history for iteration
+    lastInput: null,        // remember inputs for back-button
+  };
+
+  // ============================================================
+  // API client
+  // ============================================================
+  async function callApi(payload) {
+    state.loading = true;
+    state.error = null;
+    render();
+    try {
+      const res = await fetch(`${API_BASE}/api/generate`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Auth-Password": state.password,
+        },
+        body: JSON.stringify(payload),
+      });
+      if (res.status === 401) {
+        state.password = "";
+        sessionStorage.removeItem(STORAGE_KEY);
+        state.stage = "auth";
+        throw new Error("Wrong password");
+      }
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ error: `HTTP ${res.status}` }));
+        throw new Error(err.error || `Error ${res.status}`);
+      }
+      return await res.json();
+    } finally {
+      state.loading = false;
+    }
+  }
+
+  // ============================================================
+  // Render router
+  // ============================================================
+  function render() {
+    const app = document.getElementById("app");
+    document.getElementById("logout-btn").classList.toggle("hidden", state.stage === "auth");
+
+    if (state.stage === "auth") app.innerHTML = renderAuth();
+    else if (state.stage === "select") app.innerHTML = renderSelect();
+    else if (state.stage === "input") app.innerHTML = renderInput();
+    else if (state.stage === "preview") app.innerHTML = renderPreview();
+
+    wireUpEvents();
+  }
+
+  // ============================================================
+  // Stage: Auth
+  // ============================================================
+  function renderAuth() {
+    return `
+      <div class="fade-in">
+        <h1 class="text-4xl font-bold mb-2">Brand asset generator</h1>
+        <p class="text-gray-600 mb-8">Internal access only. Enter your password to continue.</p>
+        <form id="auth-form" class="max-w-sm">
+          <input
+            type="password"
+            id="auth-password"
+            placeholder="Password"
+            value="${escapeAttr(state.password)}"
+            class="w-full px-4 py-3 border border-gray-300 rounded mb-3 focus:outline-none focus:ring-2 focus:ring-black"
+            autofocus
+          />
+          <button type="submit" class="w-full bg-black text-white py-3 rounded font-medium hover:bg-gray-800 transition">
+            Continue
+          </button>
+          ${state.error ? `<p class="text-red-600 mt-3 text-sm">${escapeHtml(state.error)}</p>` : ""}
+        </form>
+      </div>
+    `;
+  }
+
+  // ============================================================
+  // Stage: Select output type
+  // ============================================================
+  function renderSelect() {
+    const types = [
+      {
+        id: "text",
+        label: "Text & copy",
+        desc: "LinkedIn posts, press releases, emails, blog intros, social captions",
+      },
+      {
+        id: "presentation",
+        label: "Presentation",
+        desc: "Branded PPTX deck following the Intellias template",
+      },
+      {
+        id: "banner",
+        label: "Banner & social",
+        desc: "LinkedIn covers, social media graphics — copy + layout spec",
+      },
+    ];
+    return `
+      <div class="fade-in">
+        <h1 class="text-4xl font-bold mb-2">What would you like to create?</h1>
+        <p class="text-gray-600 mb-8">Pick the type of asset you need.</p>
+        <div class="grid gap-3">
+          ${types
+            .map(
+              (t) => `
+            <button data-type="${t.id}" class="type-card text-left p-6 border border-gray-200 rounded-lg hover:border-black hover:shadow-sm transition">
+              <h3 class="font-bold text-lg mb-1">${t.label}</h3>
+              <p class="text-gray-600 text-sm">${t.desc}</p>
+            </button>
+          `
+            )
+            .join("")}
+        </div>
+      </div>
+    `;
+  }
+
+  // ============================================================
+  // Stage: Input form
+  // ============================================================
+  function renderInput() {
+    if (state.outputType === "text") return renderTextForm();
+    if (state.outputType === "presentation") return renderPresentationForm();
+    if (state.outputType === "banner") return renderBannerForm();
+    return "";
+  }
+
+  function renderTextForm() {
+    return `
+      <div class="fade-in">
+        <button id="back-to-select" class="text-sm text-gray-500 hover:text-black mb-4">← Back</button>
+        <h1 class="text-3xl font-bold mb-6">Text & copy</h1>
+        <form id="text-form" class="space-y-5">
+          ${field("topic", "What is this about?", "textarea", "e.g. Announcing our new partnership with HERE Technologies on AI-powered map updates", 3, true)}
+          ${select("channel", "Channel", [
+            ["linkedin_post", "LinkedIn post"],
+            ["press_release", "Press release"],
+            ["blog_intro", "Blog post intro"],
+            ["internal_email", "Internal email"],
+            ["case_study_intro", "Case study intro"],
+            ["social_caption", "Social media caption"],
+          ])}
+          ${select("audience", "Audience", [
+            ["clients", "Clients / prospects"],
+            ["talents", "Talents / candidates"],
+            ["media", "Media"],
+            ["internal", "Internal"],
+          ])}
+          ${select("length", "Length", [
+            ["short", "Short (~75 words)"],
+            ["medium", "Medium (~200 words)"],
+            ["long", "Long (~500 words)"],
+          ])}
+          ${select("language", "Language", [
+            ["en_us", "English (US)"],
+            ["en_uk", "English (UK)"],
+            ["uk", "Ukrainian"],
+          ])}
+          ${field("key_points", "Key points (one per line, optional)", "textarea", "e.g.\n20-year partnership\nLaunching Q3 2026\nClient retention up 40%", 4, false)}
+          ${submitButton("Generate")}
+          ${state.error ? `<p class="text-red-600 text-sm">${escapeHtml(state.error)}</p>` : ""}
+        </form>
+      </div>
+    `;
+  }
+
+  function renderPresentationForm() {
+    return `
+      <div class="fade-in">
+        <button id="back-to-select" class="text-sm text-gray-500 hover:text-black mb-4">← Back</button>
+        <h1 class="text-3xl font-bold mb-6">Presentation</h1>
+        <form id="presentation-form" class="space-y-5">
+          ${field("topic", "Presentation topic", "text", "e.g. Intellias capabilities in mobility AI", null, true)}
+          ${select("audience", "Audience", [
+            ["clients", "Clients / prospects"],
+            ["talents", "Talents / candidates"],
+            ["internal", "Internal"],
+          ])}
+          ${field("num_slides", "Number of slides", "number", "10", null, true, { min: 3, max: 30, value: 10 })}
+          ${field("goal", "Goal of the presentation", "textarea", "e.g. Convince a Fortune 500 mobility client we're the right partner for their AI-driven HD map program", 2, true)}
+          ${field("key_messages", "Key messages (one per line)", "textarea", "e.g.\n20 years in mobility\n96% senior/mid talent\nProven AI delivery for HERE and ZEEKR", 5, true)}
+          ${submitButton("Generate")}
+          ${state.error ? `<p class="text-red-600 text-sm">${escapeHtml(state.error)}</p>` : ""}
+        </form>
+      </div>
+    `;
+  }
+
+  function renderBannerForm() {
+    return `
+      <div class="fade-in">
+        <button id="back-to-select" class="text-sm text-gray-500 hover:text-black mb-4">← Back</button>
+        <h1 class="text-3xl font-bold mb-6">Banner & social</h1>
+        <form id="banner-form" class="space-y-5">
+          ${select("type", "Banner type", [
+            ["linkedin_personal_cover", "LinkedIn personal cover (1584×396)"],
+            ["linkedin_recruiter_cover", "LinkedIn recruiter cover (1584×396)"],
+            ["instagram_square", "Instagram square (1080×1080)"],
+            ["instagram_story", "Instagram story (1080×1920)"],
+            ["teams_background", "MS Teams background (1920×1080)"],
+          ])}
+          ${field("headline", "Headline you want (we'll refine for brand voice)", "text", "Clear outcomes ahead", null, true)}
+          ${field("subline", "Subline (optional)", "text", "AI-enabled product engineering partner", null, false)}
+          ${select("artwork_variant", "Preferred artwork", [
+            ["green_purple", "Green & purple (signature)"],
+            ["orange_sand", "Orange & sand"],
+            ["blue_teal", "Blue & teal"],
+            ["purple_pink", "Purple & pink"],
+          ])}
+          ${submitButton("Generate")}
+          <p class="text-sm text-gray-500">Note: this generates a copy + layout spec. SVG rendering is a v2 feature.</p>
+          ${state.error ? `<p class="text-red-600 text-sm">${escapeHtml(state.error)}</p>` : ""}
+        </form>
+      </div>
+    `;
+  }
+
+  // ============================================================
+  // Stage: Preview
+  // ============================================================
+  function renderPreview() {
+    let body = "";
+    if (state.outputType === "text") {
+      body = `<pre class="whitespace-pre-wrap font-sans text-base leading-relaxed">${escapeHtml(state.output)}</pre>`;
+    } else if (state.outputType === "presentation") {
+      body = renderDeckPreview(state.output);
+    } else if (state.outputType === "banner") {
+      body = renderBannerPreview(state.output);
+    }
+    return `
+      <div class="fade-in">
+        <button id="back-to-input" class="text-sm text-gray-500 hover:text-black mb-4">← Edit inputs</button>
+        <h1 class="text-3xl font-bold mb-6">Preview</h1>
+        <div class="border border-gray-200 rounded-lg p-6 mb-6 bg-gray-50">${body}</div>
+        <div class="flex gap-3 mb-8">
+          <button id="download-btn" class="bg-black text-white px-6 py-3 rounded font-medium hover:bg-gray-800 transition">
+            Download
+          </button>
+          <button id="copy-btn" class="border border-gray-300 px-6 py-3 rounded font-medium hover:border-black transition">
+            Copy to clipboard
+          </button>
+          <button id="new-btn" class="border border-gray-300 px-6 py-3 rounded font-medium hover:border-black transition ml-auto">
+            Start over
+          </button>
+        </div>
+        <div class="border border-gray-200 rounded-lg p-6 bg-gray-50">
+          <h2 class="font-bold text-lg mb-2">Request changes</h2>
+          <p class="text-sm text-gray-600 mb-3">Tell us what should be different. The tool will keep what works and adjust the rest.</p>
+          <textarea
+            id="feedback-input"
+            placeholder="e.g. Make it shorter and more direct. Drop the second paragraph. Add a stat about delivery speed."
+            class="w-full px-4 py-3 border border-gray-300 rounded mb-3 focus:outline-none focus:ring-2 focus:ring-black"
+            rows="3"
+          ></textarea>
+          <button id="iterate-btn" class="bg-black text-white px-6 py-3 rounded font-medium hover:bg-gray-800 transition">
+            ${state.loading ? '<span class="spinner mr-2"></span>Regenerating...' : "Regenerate with feedback"}
+          </button>
+          ${state.error ? `<p class="text-red-600 text-sm mt-3">${escapeHtml(state.error)}</p>` : ""}
+        </div>
+      </div>
+    `;
+  }
+
+  function renderDeckPreview(spec) {
+    const layoutBadge = (layout) =>
+      `<span class="inline-block text-xs px-2 py-0.5 rounded bg-gray-200 text-gray-700 ml-2">${layout}</span>`;
+    return `
+      <h2 class="text-2xl font-bold mb-1">${escapeHtml(spec.deck_title)}</h2>
+      <p class="text-gray-600 mb-6">${escapeHtml(spec.subtitle)}</p>
+      <ol class="space-y-4">
+        ${spec.slides
+          .map(
+            (s, i) => `
+          <li class="border-l-2 border-gray-300 pl-4">
+            <div class="flex items-baseline">
+              <span class="text-sm text-gray-500 mr-2">${i + 1}.</span>
+              <strong>${escapeHtml(s.title)}</strong>
+              ${layoutBadge(s.layout)}
+            </div>
+            ${s.body ? `<p class="text-sm text-gray-700 mt-1">${escapeHtml(s.body)}</p>` : ""}
+            ${
+              s.bullets && s.bullets.length
+                ? `<ul class="text-sm text-gray-700 mt-1 list-disc list-inside">${s.bullets
+                    .map((b) => `<li>${escapeHtml(b)}</li>`)
+                    .join("")}</ul>`
+                : ""
+            }
+            ${
+              s.stats && s.stats.length
+                ? `<div class="flex gap-4 mt-2">${s.stats
+                    .map(
+                      (st) =>
+                        `<div><div class="text-2xl font-bold">${escapeHtml(st.value)}</div><div class="text-xs text-gray-500">${escapeHtml(st.label)}</div></div>`
+                    )
+                    .join("")}</div>`
+                : ""
+            }
+            ${s.speaker_notes ? `<p class="text-xs text-gray-500 mt-2 italic">Notes: ${escapeHtml(s.speaker_notes)}</p>` : ""}
+          </li>
+        `
+          )
+          .join("")}
+      </ol>
+    `;
+  }
+
+  function renderBannerPreview(spec) {
+    return `
+      <div class="space-y-3">
+        <div><span class="text-sm text-gray-500">Headline:</span> <strong class="text-lg">${escapeHtml(spec.headline)}</strong></div>
+        ${spec.subline ? `<div><span class="text-sm text-gray-500">Subline:</span> ${escapeHtml(spec.subline)}</div>` : ""}
+        <div><span class="text-sm text-gray-500">Artwork:</span> ${escapeHtml(spec.artwork_variant)}</div>
+        <div><span class="text-sm text-gray-500">Text color:</span> <span class="inline-block w-4 h-4 align-middle" style="background:${spec.headline_color};border:1px solid #ccc"></span> ${spec.headline_color}</div>
+        <div><span class="text-sm text-gray-500">Logo position:</span> ${escapeHtml(spec.logo_position)}</div>
+        ${spec.rationale ? `<div class="text-sm text-gray-600 mt-3 pt-3 border-t border-gray-200"><strong>Why:</strong> ${escapeHtml(spec.rationale)}</div>` : ""}
+      </div>
+    `;
+  }
+
+  // ============================================================
+  // Event wiring
+  // ============================================================
+  function wireUpEvents() {
+    // Auth form
+    const authForm = document.getElementById("auth-form");
+    if (authForm) {
+      authForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        state.password = document.getElementById("auth-password").value.trim();
+        if (!state.password) return;
+        sessionStorage.setItem(STORAGE_KEY, state.password);
+        state.error = null;
+        state.stage = "select";
+        render();
+      });
+    }
+
+    // Logout
+    const logoutBtn = document.getElementById("logout-btn");
+    if (logoutBtn) {
+      logoutBtn.onclick = () => {
+        state.password = "";
+        sessionStorage.removeItem(STORAGE_KEY);
+        state.stage = "auth";
+        state.output = null;
+        state.history = [];
+        render();
+      };
+    }
+
+    // Type cards
+    document.querySelectorAll(".type-card").forEach((card) => {
+      card.addEventListener("click", () => {
+        state.outputType = card.dataset.type;
+        state.stage = "input";
+        state.output = null;
+        state.history = [];
+        state.error = null;
+        render();
+      });
+    });
+
+    // Back buttons
+    const backToSelect = document.getElementById("back-to-select");
+    if (backToSelect) backToSelect.onclick = () => { state.stage = "select"; state.error = null; render(); };
+    const backToInput = document.getElementById("back-to-input");
+    if (backToInput) backToInput.onclick = () => { state.stage = "input"; state.error = null; render(); };
+
+    // Text form
+    const textForm = document.getElementById("text-form");
+    if (textForm) {
+      textForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const fd = new FormData(textForm);
+        const input = {
+          topic: fd.get("topic"),
+          channel: fd.get("channel"),
+          audience: fd.get("audience"),
+          length: fd.get("length"),
+          language: fd.get("language"),
+          key_points: (fd.get("key_points") || "").split("\n").map((s) => s.trim()).filter(Boolean),
+        };
+        state.lastInput = input;
+        await generate("text", input);
+      });
+    }
+
+    // Presentation form
+    const presForm = document.getElementById("presentation-form");
+    if (presForm) {
+      presForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const fd = new FormData(presForm);
+        const input = {
+          topic: fd.get("topic"),
+          audience: fd.get("audience"),
+          num_slides: parseInt(fd.get("num_slides")) || 10,
+          goal: fd.get("goal"),
+          key_messages: (fd.get("key_messages") || "").split("\n").map((s) => s.trim()).filter(Boolean),
+        };
+        state.lastInput = input;
+        await generate("presentation", input);
+      });
+    }
+
+    // Banner form
+    const bannerForm = document.getElementById("banner-form");
+    if (bannerForm) {
+      bannerForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const fd = new FormData(bannerForm);
+        const input = {
+          type: fd.get("type"),
+          headline: fd.get("headline"),
+          subline: fd.get("subline"),
+          artwork_variant: fd.get("artwork_variant"),
+        };
+        state.lastInput = input;
+        await generate("banner", input);
+      });
+    }
+
+    // Preview buttons
+    const downloadBtn = document.getElementById("download-btn");
+    if (downloadBtn) downloadBtn.onclick = handleDownload;
+    const copyBtn = document.getElementById("copy-btn");
+    if (copyBtn) copyBtn.onclick = handleCopy;
+    const newBtn = document.getElementById("new-btn");
+    if (newBtn) newBtn.onclick = () => { state.stage = "select"; state.output = null; state.history = []; render(); };
+    const iterateBtn = document.getElementById("iterate-btn");
+    if (iterateBtn) iterateBtn.onclick = handleIterate;
+  }
+
+  // ============================================================
+  // Actions
+  // ============================================================
+  async function generate(kind, input) {
+    try {
+      const data = await callApi({ kind, input });
+      if (kind === "text") {
+        state.output = data.output;
+        state.history = [
+          { role: "user", content: JSON.stringify(input) },
+          { role: "assistant", content: data.output },
+        ];
+      } else if (kind === "presentation") {
+        state.output = data.deck_spec;
+        state.history = [
+          { role: "user", content: JSON.stringify(input) },
+          { role: "assistant", content: data.raw || JSON.stringify(data.deck_spec) },
+        ];
+      } else if (kind === "banner") {
+        state.output = data.banner_spec;
+        state.history = [
+          { role: "user", content: JSON.stringify(input) },
+          { role: "assistant", content: data.raw || JSON.stringify(data.banner_spec) },
+        ];
+      }
+      state.stage = "preview";
+      state.error = null;
+    } catch (err) {
+      state.error = err.message;
+    }
+    render();
+  }
+
+  async function handleIterate() {
+    const feedback = document.getElementById("feedback-input").value.trim();
+    if (!feedback) return;
+    try {
+      const data = await callApi({
+        kind: "iterate",
+        history: state.history,
+        feedback,
+        output_type: state.outputType,
+      });
+      // Re-parse if the output type uses JSON
+      if (state.outputType === "presentation" || state.outputType === "banner") {
+        try {
+          let cleaned = data.output.trim();
+          if (cleaned.startsWith("```")) {
+            cleaned = cleaned.replace(/^```(?:json)?\n?/, "").replace(/\n?```$/, "");
+          }
+          state.output = JSON.parse(cleaned);
+        } catch {
+          // If parse fails, surface the raw text so the user can see what happened
+          state.error = "The revised output wasn't valid JSON. Try rephrasing the feedback.";
+        }
+      } else {
+        state.output = data.output;
+      }
+      state.history = [
+        ...state.history,
+        { role: "user", content: `Revise based on this feedback:\n\n${feedback}` },
+        { role: "assistant", content: data.output },
+      ];
+      state.error = null;
+    } catch (err) {
+      state.error = err.message;
+    }
+    render();
+  }
+
+  function handleDownload() {
+    if (!state.output) return;
+    const ts = new Date().toISOString().slice(0, 19).replace(/[T:]/g, "-");
+    if (state.outputType === "text") {
+      downloadBlob(state.output, `intellias-text-${ts}.txt`, "text/plain");
+    } else if (state.outputType === "presentation") {
+      generatePptx(state.output, `intellias-deck-${ts}.pptx`);
+    } else if (state.outputType === "banner") {
+      // Banner spec is a JSON download until SVG renderer is built
+      downloadBlob(JSON.stringify(state.output, null, 2), `intellias-banner-spec-${ts}.json`, "application/json");
+    }
+  }
+
+  function handleCopy() {
+    if (!state.output) return;
+    const text =
+      typeof state.output === "string" ? state.output : JSON.stringify(state.output, null, 2);
+    navigator.clipboard.writeText(text).then(() => {
+      const btn = document.getElementById("copy-btn");
+      const original = btn.textContent;
+      btn.textContent = "Copied!";
+      setTimeout(() => { btn.textContent = original; }, 1500);
+    });
+  }
+
+  function downloadBlob(content, filename, type) {
+    const blob = new Blob([content], { type });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  // ============================================================
+  // PPTX generation (using pptxgenjs loaded from CDN)
+  // ============================================================
+  const COLORS = {
+    BLACK: "000000",
+    WHITE: "FFFFFF",
+    GREEN: "00E5A0",
+    GRAY_500: "6F6F6F",
+    GRAY_100: "F4F4F4",
+  };
+  // pptxgenjs colors must be hex strings WITHOUT the # prefix.
+
+  function generatePptx(spec, filename) {
+    const pres = new PptxGenJS();
+    pres.layout = "LAYOUT_WIDE"; // 13.333 × 7.5 in
+    pres.title = spec.deck_title || "Intellias Presentation";
+    pres.author = "Intellias";
+
+    spec.slides.forEach((s, i) => {
+      const slide = pres.addSlide();
+      slide.background = { color: COLORS.WHITE };
+      switch (s.layout) {
+        case "title": renderTitleSlide(slide, s, spec.subtitle); break;
+        case "section_divider": renderSectionSlide(slide, s); break;
+        case "content_text": renderTextSlide(slide, s, i + 1); break;
+        case "content_two_column": renderTwoColumnSlide(slide, s, i + 1); break;
+        case "content_stats": renderStatsSlide(slide, s, i + 1); break;
+        case "content_bullets": renderBulletsSlide(slide, s, i + 1); break;
+        case "thank_you": renderThankYouSlide(slide, s); break;
+        default: renderTextSlide(slide, s, i + 1);
+      }
+      if (s.speaker_notes) slide.addNotes(s.speaker_notes);
+    });
+
+    pres.writeFile({ fileName: filename });
+  }
+
+  function addHeader(slide) {
+    slide.addText("Intellias", {
+      x: 0.4, y: 0.3, w: 1.5, h: 0.3,
+      fontFace: "Helvetica", fontSize: 14, bold: true, color: COLORS.BLACK,
+    });
+  }
+  function addFooter(slide, n) {
+    slide.addText("Intellias", {
+      x: 0.4, y: 7.05, w: 1.5, h: 0.3,
+      fontFace: "Helvetica", fontSize: 10, color: COLORS.GRAY_500,
+    });
+    slide.addText(String(n), {
+      x: 12.6, y: 7.05, w: 0.4, h: 0.3,
+      fontFace: "Helvetica", fontSize: 10, color: COLORS.GRAY_500, align: "right",
+    });
+  }
+
+  function renderTitleSlide(slide, s, subtitle) {
+    addHeader(slide);
+    slide.addText(s.title, {
+      x: 0.5, y: 2.5, w: 7, h: 2.5,
+      fontFace: "Helvetica", fontSize: 54, bold: true, color: COLORS.BLACK, valign: "middle",
+    });
+    if (subtitle) {
+      slide.addText(subtitle, {
+        x: 0.5, y: 5.0, w: 7, h: 0.6,
+        fontFace: "Helvetica", fontSize: 16, color: COLORS.GRAY_500,
+      });
+    }
+    // Placeholder for abstract artwork: green gradient block
+    slide.addShape("rect", {
+      x: 8.0, y: 0, w: 5.33, h: 7.5,
+      fill: { type: "solid", color: COLORS.GREEN },
+    });
+  }
+
+  function renderSectionSlide(slide, s) {
+    addHeader(slide);
+    slide.addText(s.title, {
+      x: 0.5, y: 2.8, w: 12, h: 2,
+      fontFace: "Helvetica", fontSize: 64, bold: true, color: COLORS.BLACK, valign: "middle",
+    });
+    slide.addText("Clear outcomes ahead", {
+      x: 0.5, y: 4.8, w: 12, h: 0.5,
+      fontFace: "Helvetica", fontSize: 18, color: COLORS.GREEN,
+    });
+  }
+
+  function renderTextSlide(slide, s, n) {
+    addHeader(slide);
+    addFooter(slide, n);
+    slide.addText(s.title, {
+      x: 0.5, y: 0.9, w: 12, h: 0.8,
+      fontFace: "Helvetica", fontSize: 32, bold: true, color: COLORS.BLACK,
+    });
+    if (s.body) {
+      slide.addText(s.body, {
+        x: 0.5, y: 2.0, w: 12, h: 4.5,
+        fontFace: "Helvetica", fontSize: 18, color: COLORS.BLACK, valign: "top", paraSpaceAfter: 8,
+      });
+    }
+  }
+
+  function renderTwoColumnSlide(slide, s, n) {
+    addHeader(slide);
+    addFooter(slide, n);
+    slide.addText(s.title, {
+      x: 0.5, y: 0.9, w: 12, h: 0.8,
+      fontFace: "Helvetica", fontSize: 32, bold: true, color: COLORS.BLACK,
+    });
+    const bullets = s.bullets || [];
+    const half = Math.ceil(bullets.length / 2);
+    const opts = (col) => ({
+      x: col === 0 ? 0.5 : 7.0, y: 2.0, w: 5.8, h: 4.5,
+      fontFace: "Helvetica", fontSize: 16, color: COLORS.BLACK, valign: "top", paraSpaceAfter: 10,
+    });
+    if (bullets.slice(0, half).length) {
+      slide.addText(bullets.slice(0, half).map((b) => ({ text: b, options: { bullet: true } })), opts(0));
+    }
+    if (bullets.slice(half).length) {
+      slide.addText(bullets.slice(half).map((b) => ({ text: b, options: { bullet: true } })), opts(1));
+    }
+  }
+
+  function renderStatsSlide(slide, s, n) {
+    addHeader(slide);
+    addFooter(slide, n);
+    slide.addText(s.title, {
+      x: 0.5, y: 0.9, w: 12, h: 0.8,
+      fontFace: "Helvetica", fontSize: 32, bold: true, color: COLORS.BLACK,
+    });
+    const stats = s.stats || [];
+    if (!stats.length) return;
+    const colWidth = 12 / stats.length;
+    stats.forEach((st, idx) => {
+      slide.addText(st.value, {
+        x: 0.5 + idx * colWidth, y: 2.5, w: colWidth, h: 1.8,
+        fontFace: "Helvetica", fontSize: 64, bold: true, color: COLORS.BLACK, align: "center",
+      });
+      slide.addText(st.label, {
+        x: 0.5 + idx * colWidth, y: 4.5, w: colWidth, h: 1.0,
+        fontFace: "Helvetica", fontSize: 14, color: COLORS.GRAY_500, align: "center", valign: "top",
+      });
+    });
+  }
+
+  function renderBulletsSlide(slide, s, n) {
+    addHeader(slide);
+    addFooter(slide, n);
+    slide.addText(s.title, {
+      x: 0.5, y: 0.9, w: 12, h: 0.8,
+      fontFace: "Helvetica", fontSize: 32, bold: true, color: COLORS.BLACK,
+    });
+    slide.addText((s.bullets || []).map((b) => ({ text: b, options: { bullet: true } })), {
+      x: 0.5, y: 2.0, w: 12, h: 4.5,
+      fontFace: "Helvetica", fontSize: 20, color: COLORS.BLACK, valign: "top", paraSpaceAfter: 14,
+    });
+  }
+
+  function renderThankYouSlide(slide, s) {
+    slide.addText("Thank you", {
+      x: 0.5, y: 2.5, w: 7, h: 2,
+      fontFace: "Helvetica", fontSize: 72, bold: true, color: COLORS.BLACK,
+    });
+    slide.addText("Clear outcomes ahead", {
+      x: 0.5, y: 4.5, w: 7, h: 0.5,
+      fontFace: "Helvetica", fontSize: 18, color: COLORS.GREEN,
+    });
+    slide.addText("intellias.com", {
+      x: 0.5, y: 7.05, w: 3, h: 0.3,
+      fontFace: "Helvetica", fontSize: 12, color: COLORS.GRAY_500,
+    });
+    slide.addShape("rect", {
+      x: 7.5, y: 0, w: 5.83, h: 7.5,
+      fill: { type: "solid", color: COLORS.GREEN },
+    });
+  }
+
+  // ============================================================
+  // Utility: form field builders
+  // ============================================================
+  function field(name, label, type, placeholder, rows, required, extras = {}) {
+    const common = `name="${name}" id="field-${name}" placeholder="${escapeAttr(placeholder)}" ${required ? "required" : ""} class="w-full px-4 py-3 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-black"`;
+    let control;
+    if (type === "textarea") {
+      control = `<textarea ${common} rows="${rows || 3}"></textarea>`;
+    } else if (type === "number") {
+      const min = extras.min != null ? `min="${extras.min}"` : "";
+      const max = extras.max != null ? `max="${extras.max}"` : "";
+      const value = extras.value != null ? `value="${extras.value}"` : "";
+      control = `<input type="number" ${min} ${max} ${value} ${common} />`;
+    } else {
+      control = `<input type="${type}" ${common} />`;
+    }
+    return `
+      <div>
+        <label for="field-${name}" class="block text-sm font-semibold mb-2">${label}</label>
+        ${control}
+      </div>
+    `;
+  }
+
+  function select(name, label, options) {
+    return `
+      <div>
+        <label for="field-${name}" class="block text-sm font-semibold mb-2">${label}</label>
+        <select name="${name}" id="field-${name}" class="w-full px-4 py-3 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-black">
+          ${options.map(([val, lbl]) => `<option value="${val}">${lbl}</option>`).join("")}
+        </select>
+      </div>
+    `;
+  }
+
+  function submitButton(label) {
+    const loading = state.loading;
+    return `
+      <button type="submit" ${loading ? "disabled" : ""} class="bg-black text-white px-6 py-3 rounded font-medium hover:bg-gray-800 transition disabled:opacity-50">
+        ${loading ? '<span class="spinner mr-2"></span>Generating...' : label}
+      </button>
+    `;
+  }
+
+  // ============================================================
+  // Escape helpers
+  // ============================================================
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  }
+  function escapeAttr(s) {
+    return String(s).replace(/"/g, "&quot;");
+  }
+
+  // ============================================================
+  // Boot
+  // ============================================================
+  // If we have a password from session storage, skip auth screen
+  if (state.password) state.stage = "select";
+  render();
+  </script>
+</body>
+</html>
