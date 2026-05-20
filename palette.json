@@ -1,0 +1,51 @@
+{
+  "primary": {
+    "white": { "hex": "#FFFFFF", "rgb": [255, 255, 255], "role": "primary background" },
+    "black": { "hex": "#000000", "rgb": [0, 0, 0], "role": "primary text" },
+    "intellias_green": { "hex": "#00E5A0", "rgb": [0, 229, 160], "pantone": "2422c", "role": "brand signature accent" }
+  },
+  "secondary": [
+    { "hex": "#5C68DC", "pantone": "272c", "name": "purple_blue" },
+    { "hex": "#BFD9EE", "pantone": "290c", "name": "light_blue" },
+    { "hex": "#7EC0D7", "pantone": "7458c", "name": "sky" },
+    { "hex": "#E5C9A3", "pantone": "727c", "name": "sand" },
+    { "hex": "#E891B5", "pantone": "P40-1c", "name": "pink" },
+    { "hex": "#D4A24E", "pantone": "7572c", "name": "gold_tan" }
+  ],
+  "grays": [
+    { "hex": "#000000", "name": "black" },
+    { "hex": "#1B1B1B", "name": "gray_900" },
+    { "hex": "#2E2E2E", "name": "gray_800" },
+    { "hex": "#3F3F3F", "name": "gray_700" },
+    { "hex": "#6F6F6F", "name": "gray_500" },
+    { "hex": "#9F9F9F", "name": "gray_400" },
+    { "hex": "#C8C8C8", "name": "gray_300" },
+    { "hex": "#E0E0E0", "name": "gray_200" },
+    { "hex": "#F4F4F4", "name": "gray_100" },
+    { "hex": "#FFFFFF", "name": "white" }
+  ],
+  "typography": {
+    "headline": {
+      "family": "Intellias Bold",
+      "fallbacks": ["Helvetica", "Arial"],
+      "weight": 700,
+      "use": "titles, headlines, key statements"
+    },
+    "body": {
+      "family": "Intellias Regular",
+      "fallbacks": ["Helvetica", "Arial"],
+      "weight": 400,
+      "use": "long-form body copy"
+    },
+    "scale_pptx": {
+      "title": "36-44pt",
+      "section_header": "20-24pt",
+      "body": "14-16pt",
+      "caption": "10-12pt"
+    }
+  },
+  "tagline": "Clear outcomes ahead",
+  "descriptor": "AI-enabled product engineering & digital solutions partner",
+  "logo_min_size_px": 24,
+  "min_clear_space_rule": "equal to logotype's own height"
+}
